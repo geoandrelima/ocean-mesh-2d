@@ -1,14 +1,23 @@
 # Southern Brazil ADCIRC mesh
 
-MATLAB script for building the unstructured ADCIRC+SWAN mesh of the southern Brazilian coast, with high resolution around Santa Catarina Island. It uses the [OceanMesh2D](https://github.com/CHLNDDEV/OceanMesh2D) toolbox and supports this study:
+Final mesh files and MATLAB script for the unstructured ADCIRC+SWAN mesh of the southern Brazilian coast, with high resolution around Santa Catarina Island. It uses the [OceanMesh2D](https://github.com/CHLNDDEV/OceanMesh2D) toolbox and supports this study:
 
 > de Lima, A. d. S., Khalid, A., Miesse, T. W., Cassalho, F., Ferreira, C., Scherer, M. E. G., Bonetti, J. (2020). Hydrodynamic and Waves Response during Storm Surges on the Southern Brazilian Coast: A Hindcast Study. *Water*, 12(12), 3538. https://doi.org/10.3390/w12123538
 
-## Status
+## Mesh files
 
-**Work in progress.** The script here dates from January 2020 and builds mesh version `BrasilV19`, which was then edited by hand. It may differ from the final mesh in the paper (116,695 nodes and 229,904 elements). The final mesh and the input data are not in this repository yet.
+The final mesh from the paper is in [`mesh/`](mesh). To reproduce the simulations, use these files directly.
+
+| File | Contents |
+| --- | --- |
+| [`mesh/fort.14`](mesh/fort.14) | ADCIRC grid: 116,695 nodes and 229,904 elements, with depths and boundaries (longitude and latitude in degrees, depths in meters, positive down) |
+| [`mesh/fort.13`](mesh/fort.13) | Nodal attributes: Manning's n at the sea floor and primitive weighting in the continuity equation (tau0) |
+
+The run control file (`fort.15`), the wind and pressure forcing, and the input data for the script are not included.
 
 ## What the script does
+
+The script dates from January 2020 and builds mesh version `BrasilV19`, which was then edited by hand. It shows how the mesh was designed, but running it will not give exactly the files in `mesh/`.
 
 `southern_brazil_mesh_creation.m` builds four nested domains, merges them into one mesh, adds an overland area, interpolates bathymetry and topography, and sets the boundaries.
 
@@ -19,7 +28,7 @@ MATLAB script for building the unstructured ADCIRC+SWAN mesh of the southern Bra
 | Local | 100 m | 1 km |
 | Micro (part of Santa Catarina Island, with overland area) | 20 m | 100 m |
 
-The last section starts from the hand-edited mesh and writes the ADCIRC nodal attributes file (`fort.13`).
+The last section starts from the hand-edited mesh and writes a nodal attributes file (`fort.13`) with tau0 and advection settings. It does not create the Manning's n values found in `mesh/fort.13`.
 
 ## Requirements
 
