@@ -32,7 +32,7 @@ Running the script will give a similar mesh, not an identical one. OceanMesh2D p
 - MATLAB with the Mapping Toolbox (for `shaperead`)
 - [OceanMesh2D](https://github.com/CHLNDDEV/OceanMesh2D) (Roberts et al., 2019)
 
-**OceanMesh2D version:** the exact version used was not recorded. The coastline files date from March 2020, the month [V3.0.0](https://github.com/CHLNDDEV/OceanMesh2D/tree/V3.0.0) was released (17 March 2020), so that release is a reasonable starting point. The script has not been tested with newer versions.
+**OceanMesh2D version:** [V2.5.0](https://github.com/CHLNDDEV/OceanMesh2D/tree/V2.5.0) (19 August 2019). The core files of the copy used for this work (`msh.m`, `meshgen.m` and `edgefx.m`) are identical to that release. Later versions changed these files, and the script has not been tested with them.
 
 ## Input data
 
@@ -58,7 +58,7 @@ The script looks for these files in `datasets/MESH_BUILDING/BRASIL2/` inside the
 
 ## Running the script
 
-1. Install OceanMesh2D and put the input files in the folder above.
+1. Install OceanMesh2D V2.5.0 and put the input files in the folder above.
 2. Set `om2d_dir` at the top of the script to your OceanMesh2D folder.
 3. Run it one section at a time. In section 7 you pick the ocean and land boundary nodes by hand.
 

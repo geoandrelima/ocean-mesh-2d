@@ -6,8 +6,8 @@
 %   during Storm Surges on the Southern Brazilian Coast: A Hindcast Study.
 %   Water, 12(12), 3538. https://doi.org/10.3390/w12123538
 %
-% Requires OceanMesh2D (https://github.com/CHLNDDEV/OceanMesh2D) and the
-% Mapping Toolbox (shaperead). See README.md for the input data.
+% Requires OceanMesh2D V2.5.0 (https://github.com/CHLNDDEV/OceanMesh2D) and
+% the Mapping Toolbox (shaperead). See README.md for the input data.
 %
 % Run it one section at a time: step 7 needs you to pick nodes by hand.
 
