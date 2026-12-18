@@ -1,290 +1,144 @@
-%%
+%% Southern Brazil ADCIRC+SWAN mesh
+%
+% Builds the unstructured mesh used in:
+%   de Lima, A. d. S., Khalid, A., Miesse, T. W., Cassalho, F., Ferreira, C.,
+%   Scherer, M. E. G., Bonetti, J. (2020). Hydrodynamic and Waves Response
+%   during Storm Surges on the Southern Brazilian Coast: A Hindcast Study.
+%   Water, 12(12), 3538. https://doi.org/10.3390/w12123538
+%
+% Requires OceanMesh2D (https://github.com/CHLNDDEV/OceanMesh2D) and the
+% Mapping Toolbox (shaperead). See README.md for the input data.
+%
+% Run it one section at a time: step 7 needs you to pick nodes by hand.
 
-cd 'E:\MODEL_TESTS\OCEANMESH2D\OceanMesh2D'
+clearvars; close all; clc;
 
-clearvars; clc; close all; clear all;
+%% 1. Paths
 
-addpath(genpath('utilities/'))
-addpath(genpath('datasets/'))
-addpath(genpath('m_map/'))
+om2d_dir = 'C:/your/directory/OceanMesh2D';        % OceanMesh2D folder
 
-%% STEP 1: set parameters for mesh.
+cd(om2d_dir);
+addpath(genpath('utilities/'));
+addpath(genpath('datasets/'));
+addpath(genpath('m_map/'));
 
-grade     = 0.35;               % mesh grade in decimal percent.
-wl        = 100;                 % 60 elements resolve M2 wavelength.
-dt        = 2;                  % Automatically set timestep based on nearshore res
-fs        = 4 ;                 % Place 3 vertices per width of shoreline feature. (was 3)
+data_dir  = 'datasets/MESH_BUILDING/BRASIL2/';
+coastline = [data_dir 'coastline03042020'];        % shoreline
+overland  = [data_dir 'overland03072020'];         % approx. 10 m elevation contour
+gebco     = [data_dir 'gebco_2019_brasil.nc'];     % offshore bathymetry
+topobathy = [data_dir 'topobathy8_geo.nc'];        % Santa Catarina bathymetry and topography
 
-angleOfReslope    = 60 ;            % Control width of channel by changing angle of reslope.
-grade             = [0.25 0 -inf    % Use a spatially variable gradation rate overland.
-                         0.1 inf 0] ;             
-ch = 0.1 ;                          % Scale resolution propotional to depth nearby thalweg.
+%% 2. Mesh size parameters (sizes in meters)
 
-%% Domain
+wl    = 100;               % elements per M2 wavelength
+fs    = 4;                 % elements per width of shoreline features
+dt    = 2;                 % time step the mesh must be stable for (s)
+ch    = 0.1;               % resolution proportional to depth near channels
+grade = [0.25 0 -inf       % gradation below the waterline
+         0.1 inf 0];       % gradation overland
+itmax = 80;                % mesh generation iterations
 
-domain = shaperead('datasets/MESH_BUILDING/BRASIL2/Bboxes/bbox_sc.shp');
-test{1,length(domain)} = 0;
-for ii=1:length(domain)
-    temp2 = table2array(table(reshape(domain(ii).X,[length(domain(ii).X),1]),reshape(domain(ii).Y,[length(domain(ii).Y),1])));
-    test{1,ii} = temp2;
+%% 3. Domain polygons and channel lines
+
+to_xy = @(s) [s.X(:) s.Y(:)];
+
+boxes    = shaperead([data_dir 'Bboxes/bbox_sc.shp']);
+bbox     = arrayfun(to_xy, boxes(:)', 'UniformOutput', false);
+
+lines    = shaperead([data_dir 'BRChannels_geo.shp']);
+channels = arrayfun(to_xy, lines(:)', 'UniformOutput', false);
+
+% Position of each domain in bbox_sc.shp
+FLORIANOPOLIS = 1; REGIONAL = 2; SANTA_CATARINA = 3; CONTINENTAL = 4; INGLESES = 5;
+
+%% 4. Underwater domains, from coarse to fine
+
+% Continental: 20-50 km
+gdat_con = geodata('shp',coastline, 'dem',gebco, 'h0',20e3, 'bbox',bbox{CONTINENTAL});
+fh_con   = edgefx('geodata',gdat_con, 'fs',fs, 'wl',wl, ...
+                  'max_el',50e3, 'dt',dt, 'g',grade);
+
+% Regional: 1.8-8 km
+gdat_reg = geodata('shp',coastline, 'dem',gebco, 'h0',1800, 'bbox',bbox{REGIONAL});
+fh_reg   = edgefx('geodata',gdat_reg, 'fs',fs, 'max_el_ns',1500, 'wl',wl, ...
+                  'max_el',8e3, 'dt',dt, 'g',grade);
+
+% Santa Catarina: 600-1800 m
+gdat_sc  = geodata('shp',coastline, 'dem',topobathy, 'h0',600, 'bbox',bbox{SANTA_CATARINA});
+fh_sc    = edgefx('geodata',gdat_sc, 'fs',fs, 'max_el_ns',300, 'wl',wl, ...
+                  'max_el',1800, 'dt',dt, 'g',grade);
+
+% Florianopolis: 150-800 m, refined along the channels (thalwegs).
+% The minimum channel size and reslope angle are left at the OceanMesh2D
+% defaults (100 m and 60 degrees), as in the original run.
+gdat_fl  = geodata('shp',coastline, 'dem',topobathy, 'h0',150, 'bbox',bbox{FLORIANOPOLIS});
+fh_fl    = edgefx('geodata',gdat_fl, 'fs',fs, 'ch',ch, 'Channels',channels, ...
+                  'max_el_ns',350, 'wl',wl, 'max_el',800, 'dt',dt, 'g',grade);
+
+% Ingleses: 20-100 m
+gdat_ing = geodata('shp',coastline, 'dem',topobathy, 'h0',20, 'bbox',bbox{INGLESES});
+fh_ing   = edgefx('geodata',gdat_ing, 'fs',fs, 'max_el_ns',80, 'wl',wl, ...
+                  'max_el',100, 'dt',dt, 'g',grade);
+
+% Check the coastline and depths of each domain
+for g = {gdat_con, gdat_reg, gdat_sc, gdat_fl, gdat_ing}
+    figure; plot(g{1},'shp');
+    figure; plot(g{1},'dem');
 end
 
-%% Channels
+%% 5. Build the mesh in two passes
 
-channel = shaperead('datasets/MESH_BUILDING/BRASIL2/BRChannels_geo.shp');
-s_test{1,length(channel)} = 0;
-for i=1:length(channel)
-    temp = table2array(table(reshape(channel(i).X,[length(channel(i).X),1]),reshape(channel(i).Y,[length(channel(i).Y),1])));
-    s_test{1,i} = temp;
+edge_functions = {fh_con fh_reg fh_sc fh_fl fh_ing};
+
+% First pass: underwater only, to lock the shoreline in place
+opts = meshgen('ef',edge_functions, ...
+               'bou',{gdat_con gdat_reg gdat_sc gdat_fl gdat_ing}, ...
+               'plot_on',1, 'proj','lambert', 'itmax',itmax);
+opts = opts.build;
+
+m_water = opts.grd;
+m_water = makens(m_water,'auto',gdat_con);         % shoreline constraints only
+[pfix,egfix] = extractFixedConstraints(m_water);
+write(m_water,'Brasil_coarse');
+
+% Second pass: Florianopolis and Ingleses extended over land
+gdat_fl_land  = geodata('shp',overland, 'dem',topobathy, 'h0',600, 'bbox',bbox{FLORIANOPOLIS});
+gdat_ing_land = geodata('shp',overland, 'dem',topobathy, 'h0',20,  'bbox',bbox{INGLESES});
+
+for g = {gdat_fl_land, gdat_ing_land}
+    figure; plot(g{1},'shp');
+    figure; plot(g{1},'dem');
 end
 
-%% Underwater Continental
+opts = meshgen('ef',edge_functions, ...
+               'bou',{gdat_con gdat_reg gdat_sc gdat_fl_land gdat_ing_land}, ...
+               'plot_on',1, 'proj','lambert', ...
+               'pfix',pfix, 'egfix',egfix, 'itmax',itmax);
+opts = opts.build;
 
-min_el    = 20e3;  		        % Minimum mesh resolution in meters. (was 5e3)
-max_el    = 50e3                % Maximum mesh resolution in meters. (was 20e3)
+m = opts.grd;
+write(m,'BrasilV2');
 
-coastline = 'datasets/MESH_BUILDING/BRASIL2/coastline03042020';
-demfile   = 'datasets/MESH_BUILDING/BRASIL2/gebco_2019_brasil.nc';
+%% 6. Depths and time step
 
-gdatcon = geodata('shp',coastline,...
-                 'dem',demfile,...
-                 'h0',min_el,...
-                 'bbox',test{1,4}); %4
-             
-fhcon = edgefx('geodata',gdatcon,...
-             'fs',fs,...
-             'wl',wl,...
-             'max_el',max_el,...
-             'dt',dt,...
-             'g',grade); 
-         
-%Test the areas of interest
-figure;plot(gdatcon,'shp');          
-figure;plot(gdatcon,'dem'); 
+% Coarse to fine, so better data replaces GEBCO. Depths are positive down:
+% at least 1 m in water, and land up to 900 m high.
+m = interp(m, gdat_con, 'nan','fill', 'mindepth',1);
+m = interp(m, gdat_reg, 'mindepth',1);
+m = interp(m, gdat_sc,  'mindepth',1);
+m = interp(m, gdat_fl,  'mindepth',1);
+m = interp(m, gdat_fl_land, 'mindepth',-900);
+write(m,'BrasilV2_Ov');
+plot(m,'bmesh');
 
-%% delete start
+m = CheckTimestep(m,dt);                           % also removes the boundaries
+write(m,'BrasilV2_Ov_dt');
 
-mshopts = meshgen('ef',{fhcon fhreg},'bou',{gdatcon gdatreg},'plot_on',1,'proj','lambert','itmax',30);
-% now build the mesh with your options and the edge function.
-mshopts = mshopts.build;
-m = mshopts.grd ;
-% plot(m,'tri')
-write(m,'delete'); % FINAL PART, SAVE MESH AND CHECK ON SMS
+%% 7. Boundaries (interactive)
 
-% delete end
+m = makens(m,'islands',gdat_con);
+m = makens(m,'outer',0);    % pick the end nodes of the open ocean boundary: type 2 (elevation)
+m = makens(m,'outer',1);    % pick the same nodes for the land boundary: type 1 (flux), then 20
 
-%% Underwater Regional
-
-min_el    = 1800;  		    % minimum resolution in meters. (was 1e3)
-max_el    = 8e3; 		    % maximum resolution in meters. (was 8e3)
-max_el_ns = 1500;  		    % maximum resolution nearshore. (was 1e3)
-
-coastline = 'datasets/MESH_BUILDING/BRASIL2/coastline03042020';
-demfile   = 'datasets/MESH_BUILDING/BRASIL2/gebco_2019_brasil.nc';
-
-gdatreg = geodata('shp',coastline,...
-                 'dem',demfile,...
-                 'h0',min_el,...
-                 'bbox',test{1,2});
-             
-fhreg = edgefx('geodata',gdatreg,...
-             'fs',fs,...
-             'max_el_ns',max_el_ns,...
-             'wl',wl,...
-             'max_el',max_el,...
-             'dt',dt,...
-             'g',grade); 
-         
-%Test the areas of interest
-figure;plot(gdatreg,'shp');          
-figure;plot(gdatreg,'dem');           
-
-%% Underwater Santa Catarina
-
-min_el    = 600;  		    % minimum resolution in meters. (was 1e3)
-max_el    = 1800; 		    % maximum resolution in meters. (was 5e3)
-max_el_ns = 300;  		    % maximum resolution nearshore. (was 1e3)
-
-coastline = 'datasets/MESH_BUILDING/BRASIL2/coastline03042020';
-demfile   = 'datasets/MESH_BUILDING/BRASIL2/topobathy8_geo.nc';
-
-gdatsc = geodata('shp',coastline,...
-                 'dem',demfile,...
-                 'h0',min_el,...
-                 'bbox',test{1,3});
-             
-fhsc = edgefx('geodata',gdatsc,...
-             'fs',fs,...
-             'max_el_ns',max_el_ns,...
-             'wl',wl,...
-             'max_el',max_el,...
-             'dt',dt,...
-             'g',grade);   
-         
-%Test the areas of interest
-figure;plot(gdatsc,'shp');          
-figure;plot(gdatsc,'dem');           
-
-%% Underwater Florianopolis
-
-min_el    = 150;  		    % minimum resolution in meters. (was 40, 80)
-min_el_ch = 350;            % to bound the minimum resolution in channel (was 100, 200)
-max_el    = 800; 		    % maximum resolution in meters. (was 500, 750)
-max_el_ns = 350;  		            % maximum resolution nearshore. (was 100, 200)
-
-coastline = 'datasets/MESH_BUILDING/BRASIL2/coastline03042020';
-demfile   = 'datasets/MESH_BUILDING/BRASIL2/topobathy8_geo.nc';
-
-%polygon boubox
-gdatfl = geodata('shp',coastline,...
-                 'dem',demfile,...
-                 'h0',min_el,...
-                 'bbox',test{1,1});
-      
-fhfl = edgefx('geodata',gdatfl,...
-             'fs',fs,...
-             'ch',0.1,...
-             'Channels',s_test,...
-             'max_el_ns',max_el_ns,...
-             'wl',wl,...
-             'max_el',max_el,...
-             'dt',dt,...
-             'g',grade);   
-         
-%Test the areas of interest
-figure;plot(gdatfl,'shp');          
-figure;plot(gdatfl,'dem');
-
-%% Underwater Ingleses
-
-min_el    = 20;  		    % minimum resolution in meters. (was 40, 80)
-max_el    = 100; 		    % maximum resolution in meters. (was 500, 750)
-max_el_ns = 80;  		            % maximum resolution nearshore. (was 100, 200)
-
-coastline = 'datasets/MESH_BUILDING/BRASIL2/coastline03042020';
-demfile   = 'datasets/MESH_BUILDING/BRASIL2/topobathy8_geo.nc';
-
-%polygon boubox
-gdating = geodata('shp',coastline,...
-                 'dem',demfile,...
-                 'h0',min_el,...
-                 'bbox',test{1,5});
-      
-fhing = edgefx('geodata',gdating,...
-             'fs',fs,...
-             'max_el_ns',max_el_ns,...
-             'wl',wl,...
-             'max_el',max_el,...
-             'dt',dt,...
-             'g',grade);   
-         
-%Test the areas of interest
-figure;plot(gdating,'shp');          
-figure;plot(gdating,'dem');
-         
-%% Build the mesh   
-
-% mshopts = meshgen('ef',fhcon,'bou',gdatcon,'plot_on',1,'proj','lambert','itmax',40);
-         
-mshopts = meshgen('ef',{fhcon fhreg fhsc fhfl fhing},'bou',{gdatcon gdatreg gdatsc gdatfl gdating},'plot_on',1,'proj','lambert','itmax',80);
-
-mshopts = mshopts.build;
-
-%% Get fixed constraints and update gdat with overland meshing domain.
-
-muw = mshopts.grd ;
-muw = makens(muw,'auto',gdatcon) ; % apply so that extractFixedConstraints only grabs the shoreline constraints.
-
-[pfix,egfix] = extractFixedConstraints(muw) ;
-
-write(muw,'Brasil_coarse');
-
-%% Overland areas for Florianopolis
-
-min_el    = 600;  		        % Minimum mesh resolution in meters. (was 100)
-max_el    = [75e3 0 -inf        % Globally, maximum mesh resolution in meters.
-             1000 inf 0];        % Overland, maximum mesh resolution in meters.
-
-% New coastline based on aprox. 10m elevation contour.
-
-coastlineov = 'datasets/MESH_BUILDING/BRASIL2/overland03072020';
-demfileov   = 'datasets/MESH_BUILDING/BRASIL2/topobathy8_geo.nc';
-
-gdatov = geodata('shp',coastlineov,...
-               'dem',demfileov,...
-               'bbox',test{1,1},...
-               'h0',min_el);
-           
-%Test the areas of interest
-figure;plot(gdatov,'shp');          
-figure;plot(gdatov,'dem');
-
-%% Overland areas for Ingleses
-
-min_el    = 20;  		    % minimum resolution in meters. (was 40, 80)
-max_el    = 100; 		    % maximum resolution in meters. (was 500, 750)
-max_el_ns = 80;  		            % maximum resolution nearshore. (was 100, 200)
-
-coastlineov = 'datasets/MESH_BUILDING/BRASIL2/overland03072020';
-demfileov   = 'datasets/MESH_BUILDING/BRASIL2/topobathy8_geo.nc';
-
-%polygon boubox
-gdatov2 = geodata('shp',coastlineov,...
-                 'dem',demfileov,...
-                 'h0',min_el,...
-                 'bbox',test{1,5});
-
-%Test the areas of interest
-figure;plot(gdatov2,'shp');          
-figure;plot(gdatov2,'dem');
-
-
-%% Build the mesh again
-
-mshopts_ov = meshgen('ef',{fhcon fhreg fhsc fhfl fhing},'bou',{gdatcon gdatreg gdatsc gdatov gdatov2},'plot_on',1,'proj','lambert',...
-                  'pfix',pfix,'egfix',egfix,'itmax',80);
-
-mshopts_ov = mshopts_ov.build;
-
-mov = mshopts_ov.grd ;
-
-write(mov,'BrasilV2');
-
-
-%% Interpolate Topo/Bathy
-
-m1 = interp(mov,gdatcon,'nan','fill','mindepth',1); % interpolate bathy to the 
-m2 = interp(m1,gdatreg,'mindepth',1); % interpolate bathy to the 
-m3 = interp(m2,gdatsc,'mindepth',1); % interpolate bathy to the 
-m4 = interp(m3,gdatfl,'mindepth',1); % interpolate bathy to the 
-m5 = interp(m4,gdatov,'mindepth',-900); % interpolate bathy to the 
-
-write(m5,'BrasilV2_Ov');
-
-plot(m5,'bmesh')
-
-m6 = m5;
-
-m7 = CheckTimestep(m6,dt); 
-
-write(m7,'BrasilV2_Ov_dt');
-
-
-%% Create boundaries 
-
-m8 = makens(m7,'islands',gdatcon);
-% m5 = makens(m4,'auto',gdatreg);
-
-%Make the boudaries separately
-m9 = makens(m8,'outer',0); % make the outer boundary,select land nodes clockwise (6024.3945) and do "2" elevation
-m10 = makens(m9,'outer',1); % make the outer boundary,select land nodes clockwise (6024.3945) and do "1" and "20" islands
-
-plot(m10,'bd',0) %plot final boundaries
-
-write(m10,'BrasilV2_final');
-
-%% If necessary create no adv for the mesh
-
-
-
-
+plot(m,'bd',0);
+write(m,'BrasilV2_final');
