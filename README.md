@@ -50,7 +50,7 @@ The script looks for these files in `datasets/MESH_BUILDING/BRASIL2/` inside the
 | File | Contents |
 | --- | --- |
 | `gebco_2019_brasil.nc` | GEBCO bathymetry |
-| `topobathy8_geo.nc` | Combined bathymetry and topography for Santa Catarina |
+| `topobathy8_geo.nc` | Nautical chart bathymetry for Santa Catarina. The script also reads land elevations from this file |
 | `coastline03042020` | Shoreline (shapefile) |
 | `overland03072020` | Inland limit of the mesh, at about 10 m elevation (shapefile) |
 | `BRChannels_geo.shp` | Channel center lines |

@@ -26,7 +26,7 @@ data_dir  = 'datasets/MESH_BUILDING/BRASIL2/';
 coastline = [data_dir 'coastline03042020'];        % shoreline
 overland  = [data_dir 'overland03072020'];         % approx. 10 m elevation contour
 gebco     = [data_dir 'gebco_2019_brasil.nc'];     % offshore bathymetry
-topobathy = [data_dir 'topobathy8_geo.nc'];        % Santa Catarina bathymetry and topography
+topobathy = [data_dir 'topobathy8_geo.nc'];        % Santa Catarina nautical charts, plus land elevations
 
 %% 2. Mesh size parameters (sizes in meters)
 
